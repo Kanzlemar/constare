@@ -9,8 +9,8 @@ Fixes #56
 N/A
 
 ## Checks
-- [ ] I have checked that my changes follow the project's contribution guidelines.
-- [ ] I have added tests for my changes.
+- [x] I have checked that my changes follow the project's contribution guidelines.
+- [x] I have added tests for my changes.
 
 ## AI usage
 None
