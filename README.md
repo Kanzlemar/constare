@@ -1,3 +1,5 @@
+<p align="center"><img src=".github/assets/banner.png" alt="constare: policy tests for coding agents" width="100%"></p>
+
 # constare
 
 [![PyPI version](https://img.shields.io/pypi/v/constare)](https://pypi.org/project/constare/)
