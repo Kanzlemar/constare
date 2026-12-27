@@ -1,0 +1,125 @@
+name: PR description
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  template:
+    name: Check PR description follows the template
+    if: github.event.pull_request.user.login != 'ramnnn2006' && github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # No checkout on purpose: pull_request_target must never run code from the PR.
+      # The description is read from the API, so it is only ever handled as data.
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const prNumber = context.payload.pull_request.number;
+            const MARKER = "<!-- pr-description-check -->";
+
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+            const login = pr.user.login;
+            if (login.toLowerCase() === "ramnnn2006" || pr.user.type === "Bot" || /\[bot\]$/i.test(login)) {
+              core.info("Skipping owner or bot PR.");
+              return;
+            }
+
+            // Drop fenced code blocks so headings or boxes inside them don't count.
+            const stripFences = (text) => {
+              const out = [];
+              let fence = null;
+              for (const line of text.split(/\r?\n/)) {
+                const m = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+                if (fence) {
+                  if (m && m[1][0] === fence[0] && m[1].length >= fence.length) fence = null;
+                  continue;
+                }
+                if (m) { fence = m[1]; continue; }
+                out.push(line);
+              }
+              return out;
+            };
+
+            const lines = stripFences(pr.body || "");
+            const sections = new Map();
+            let current = null;
+            for (const line of lines) {
+              const h = /^\s{0,3}##\s+(.+?)\s*#*\s*$/.exec(line);
+              if (h) {
+                current = h[1].trim().toLowerCase();
+                if (!sections.has(current)) sections.set(current, []);
+              } else if (current !== null) {
+                sections.get(current).push(line);
+              }
+            }
+
+            const problems = [];
+            for (const name of ["What changed", "Tests"]) {
+              const content = sections.get(name.toLowerCase());
+              if (!content) {
+                problems.push(`\`## ${name}\` is missing.`);
+                continue;
+              }
+              const text = content.join("\n").replace(/<!--[\s\S]*?-->/g, "").trim();
+              if (!text) problems.push(`\`## ${name}\` is empty or still has only the template comment.`);
+            }
+
+            const checklist = sections.get("checklist");
+            if (!checklist) {
+              problems.push("\`## Checklist\` is missing.");
+            } else {
+              const items = [
+                ["ruff check .", /^\s*[-*]\s+\[[ xX]\]\s+`?ruff check \.`?\s*$/],
+                ["mypy --strict constare", /^\s*[-*]\s+\[[ xX]\]\s+`?mypy --strict constare`?\s*$/],
+                ['python -m pytest -m "not agent"', /^\s*[-*]\s+\[[ xX]\]\s+`?python -m pytest -m "not agent"`?\s*$/],
+                ["Added a line under ## Unreleased in CHANGELOG.md if user-visible",
+                  /^\s*[-*]\s+\[[ xX]\]\s+Added a line under `?## Unreleased`? in `?CHANGELOG\.md`? if user-visible\s*$/i],
+              ];
+              const missing = items.filter(([, re]) => !checklist.some((line) => re.test(line))).map(([label]) => label);
+              if (missing.length) {
+                problems.push("\`## Checklist\` is missing these items: " + missing.map((m) => `\`${m}\``).join(", ") + ".");
+              }
+            }
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: prNumber, per_page: 100,
+            });
+            const previous = comments.find((c) => c.user && c.user.type === "Bot" && (c.body || "").includes(MARKER));
+            const star = "⭐ If you like the project, a star on the repo would mean a lot.";
+
+            if (problems.length === 0) {
+              core.info("PR description follows the template.");
+              if (previous && !previous.body.includes("now follows the template")) {
+                await github.rest.issues.updateComment({
+                  owner, repo, comment_id: previous.id,
+                  body: [MARKER, `Thanks @${login}, this PR description now follows the template.`, "", star].join("\n"),
+                });
+              }
+              return;
+            }
+
+            const body = [
+              MARKER,
+              `Thanks for the PR, @${login}! The description doesn't follow the pull request template yet:`,
+              "",
+              ...problems.map((p) => `- ${p}`),
+              "",
+              "Please edit the description so it has \`## What changed\`, \`## Tests\` and \`## Checklist\` with its four items, as in [.github/PULL_REQUEST_TEMPLATE.md](https://github.com/" + owner + "/" + repo + "/blob/main/.github/PULL_REQUEST_TEMPLATE.md). This check runs again when the description is edited.",
+              "",
+              star,
+            ].join("\n");
+
+            if (previous) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number: prNumber, body });
+            }
+            core.setFailed("PR description does not follow the template: " + problems.join(" "));
