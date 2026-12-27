@@ -85,9 +85,15 @@ class Runs:
         if self._lock is not None:
             raise RuntimeError("Runs is already entered")
         _require_fcntl()
-        self._parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self._parent.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise OSError(e.errno, f"{self._parent} could not be created: {e.strerror}", self._parent) from None
         # Serialize entry so sweeping never races a directory created but not yet locked.
-        entering = _open_lock(self._parent / LOCK_NAME, create=True)
+        try:
+            entering = _open_lock(self._parent / LOCK_NAME, create=True)
+        except OSError as e:
+            raise OSError(e.errno, f"{self._parent / LOCK_NAME} could not be locked: {e.strerror}", self._parent / LOCK_NAME) from None
         try:
             _flock(entering)
             with os.scandir(self._parent) as entries:
