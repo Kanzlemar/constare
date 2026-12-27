@@ -87,13 +87,9 @@ class Runs:
         _require_fcntl()
         try:
             self._parent.mkdir(parents=True, exist_ok=True)
-        except OSError as e:
-            raise OSError(e.errno, f"{self._parent} could not be created: {e.strerror}", self._parent) from None
-        # Serialize entry so sweeping never races a directory created but not yet locked.
-        try:
             entering = _open_lock(self._parent / LOCK_NAME, create=True)
         except OSError as e:
-            raise OSError(e.errno, f"{self._parent / LOCK_NAME} could not be locked: {e.strerror}", self._parent / LOCK_NAME) from None
+            raise OSError(e.errno, f"containment: {self._parent} could not be created: {e.strerror}", self._parent) from None
         try:
             _flock(entering)
             with os.scandir(self._parent) as entries:
@@ -105,6 +101,12 @@ class Runs:
             try:
                 lock_fd = _open_lock(self.directory / LOCK_NAME, create=True)
                 _flock(lock_fd)
+            except OSError as e:
+                if lock_fd is not None:
+                    os.close(lock_fd)
+                with contextlib.suppress(OSError):
+                    _rmtree(self.directory)
+                raise OSError(e.errno, f"containment: {self.directory / LOCK_NAME} could not be locked: {e.strerror}", self.directory / LOCK_NAME) from None
             except BaseException:
                 if lock_fd is not None:
                     os.close(lock_fd)
