@@ -1,18 +1,18 @@
 ## Behavior
-- Fixes PR template description check failure for issue #56 by adding the required sections (`## Behavior`, `## Issue`, `## Test`, `## Bug fix`, `## Checks`, and `## AI usage`).
+<!-- Describe the changes in this PR -->
 
 ## Issue
-Fixes #56
+<!-- Link the issue this addresses (e.g. "Fixes #N") -->
 
 ## Test
-- Verified via local PR template checks.
+<!-- Describe how you tested these changes -->
 
 ## Bug fix
-N/A
+<!-- Write N/A if this is not a bug fix -->
 
 ## Checks
-- [x] I have checked that my changes follow the project's contribution guidelines.
-- [x] I have added tests for my changes.
+- [ ] I have checked that my changes follow the project's contribution guidelines.
+- [ ] I have added tests for my changes.
 
 ## AI usage
-None
+<!-- State if AI was used to generate any part of this code or documentation -->
